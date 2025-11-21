@@ -79,6 +79,26 @@ class _ApodGalleryPageState extends State<ApodGalleryPage> {
               const SnackBar(content: Text('Đã tải ảnh mới từ NASA APOD!')),
             );
           }
+        } else {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'Không thể tải ảnh. Vui lòng kiểm tra kết nối mạng.',
+                ),
+                backgroundColor: Colors.orange,
+              ),
+            );
+          }
+        }
+      } else {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Không thể kết nối đến NASA API.'),
+              backgroundColor: Colors.red,
+            ),
+          );
         }
       }
     }
@@ -96,18 +116,33 @@ class _ApodGalleryPageState extends State<ApodGalleryPage> {
       dateFormat.format(endDate),
     );
 
+    int successCount = 0;
+    int failCount = 0;
+
     for (var apod in apods) {
       final hasImage = await _storageService.hasImageForDate(apod.date);
       if (!hasImage && apod.mediaType == 'image') {
-        await _storageService.saveApod(apod);
+        final saved = await _storageService.saveApod(apod);
+        if (saved) {
+          successCount++;
+        } else {
+          failCount++;
+        }
       }
     }
 
     await _loadSavedImages();
 
     if (mounted) {
+      final message = successCount > 0
+          ? 'Đã tải $successCount ảnh${failCount > 0 ? " ($failCount thất bại)" : ""}!'
+          : 'Không thể tải ảnh. Vui lòng kiểm tra kết nối mạng.';
+
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Đã tải ${apods.length} ảnh mới!')),
+        SnackBar(
+          content: Text(message),
+          backgroundColor: failCount > 0 ? Colors.orange : null,
+        ),
       );
     }
   }

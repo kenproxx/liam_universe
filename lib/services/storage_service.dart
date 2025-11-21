@@ -1,8 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../models/apod_model.dart';
 
 class StorageService {
@@ -20,27 +22,48 @@ class StorageService {
 
   /// Download and save an image from URL
   Future<String?> downloadAndSaveImage(String imageUrl, String date) async {
-    try {
-      final response = await http.get(Uri.parse(imageUrl));
+    const maxRetries = 3;
+    const timeout = Duration(seconds: 30);
 
-      if (response.statusCode == 200) {
-        final imageDir = await _getImageDirectory();
-        final extension = imageUrl.split('.').last.split('?').first;
-        final fileName = 'apod_$date.$extension';
-        final filePath = '${imageDir.path}/$fileName';
+    for (int attempt = 0; attempt < maxRetries; attempt++) {
+      try {
+        print(
+          'Downloading image (attempt ${attempt + 1}/$maxRetries): $imageUrl',
+        );
 
-        final file = File(filePath);
-        await file.writeAsBytes(response.bodyBytes);
+        final response = await http.get(Uri.parse(imageUrl)).timeout(timeout);
 
-        return filePath;
-      } else {
-        print('Failed to download image: ${response.statusCode}');
+        print(response.statusCode);
+        if (response.statusCode == 200) {
+          final imageDir = await _getImageDirectory();
+          final extension = imageUrl.split('.').last.split('?').first;
+          final fileName = 'apod_$date.$extension';
+          final filePath = '${imageDir.path}/$fileName';
+
+          final file = File(filePath);
+          await file.writeAsBytes(response.bodyBytes);
+
+          print('Image saved successfully: $filePath');
+          return filePath;
+        } else {
+          print('Failed to download image: ${response.statusCode}');
+          if (attempt < maxRetries - 1) {
+            await Future.delayed(Duration(seconds: attempt + 1));
+            continue;
+          }
+          return null;
+        }
+      } catch (e) {
+        print('Error downloading image (attempt ${attempt + 1}): $e');
+        if (attempt < maxRetries - 1) {
+          await Future.delayed(Duration(seconds: attempt + 1));
+          continue;
+        }
         return null;
       }
-    } catch (e) {
-      print('Error downloading image: $e');
-      return null;
     }
+
+    return null;
   }
 
   /// Save APOD metadata to SharedPreferences
